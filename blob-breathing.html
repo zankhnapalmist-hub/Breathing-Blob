@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Breathing Blob</title>
+<meta name="claude:search" content="A one-screen breathing companion: a soft, living blob creature that unfurls as you breathe in and curls up as you breathe out. Double-tap to breathe, tap to poke, hold to cuddle, drag to pull it across the screen. Each of 50 blobs has its own shape, colour, texture, face, little feature and voice, with optional rain or white noise in the background. Simple modes for calming down, letting out anger, sleep, a quick sigh or focus. Like a virtual pet crossed with a meditation timer.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Alata&display=swap" rel="stylesheet">
+<style>
+/* VOICE: quiet, tender, playful — a creature, not an app
+   IDEA: a little jar-less pet that lives on one sheet of paper
+   PICTURE: the blob owns the whole width; everything else is small and tucked away
+   COLOUR+TYPE: cream paper / charcoal night, the creature carries the colour; Alata
+   LAYOUT: one fixed screen — tiny top bar, name, creature, cue, two control rows */
+:root{color-scheme:light dark;--bg:light-dark(#f6f1e6,#1c1c1e);--ink:light-dark(#2f2b28,#eeeae3);--soft:light-dark(#8b8378,#9a968f);--chip:light-dark(#fffdf8,#26262a);--line:light-dark(#2f2b2818,#ffffff1c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none}
+body{background:var(--bg);color:var(--ink);font:15px/1.4 Alata,ui-rounded,system-ui,sans-serif;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+button,input,select{font:inherit;color:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.app{height:100dvh;display:grid;grid-template-rows:auto auto minmax(0,1fr) auto auto;padding:max(10px,env(safe-area-inset-top)) 0 max(12px,env(safe-area-inset-bottom))}
+.px{width:100%;max-width:620px;margin:0 auto;padding:0 16px}
+.top{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.tag{margin:0;font-size:13px;color:var(--soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.icons{display:flex;gap:6px;flex:none}
+.ib{width:38px;height:38px;border-radius:50%;border:1px solid var(--line);background:var(--chip);display:grid;place-items:center;cursor:pointer;padding:0}
+.ib svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.ib[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.name{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:12px}
+h1{font-size:24px;font-weight:400;margin:0;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+h1 small{font-size:13px;color:var(--soft);margin-right:6px}
+.traits{font-size:12.5px;color:var(--soft);margin-top:3px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.chip{min-height:38px;padding:6px 13px;border-radius:999px;border:1px solid var(--line);background:var(--chip);cursor:pointer;font-size:14px;flex:none;white-space:nowrap}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.chip:focus-visible,.ib:focus-visible,.stage:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+</style>
+<div class="app">
+ <div class="px top">
+  <p class="tag">A blob to always breathe with you.</p>
+  <div class="icons">
+   <button class="ib" id="findB" aria-label="Find a blob"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg></button>
+   <button class="ib" id="soundB" aria-label="Sound settings"><svg viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z"/><path d="M15.5 9.5a3.5 3.5 0 010 5M18 7a7 7 0 010 10"/></svg></button>
+   <button class="ib" id="themeB" aria-label="Switch light or dark"><svg viewBox="0 0 24 24" id="themeI"></svg></button>
+  </div>
+ </div>
+ <div class="px name">
+  <div><h1><small id="no">No. 1</small><span id="nm">Mochi</span></h1><div class="traits" id="traits"></div></div>
+  <button class="chip" id="next">New blob</button>
+ </div>
+
+<style>
+.stage{position:relative;width:100%;cursor:grab;outline:none}
+.stage:active{cursor:grabbing}
+.stage svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;touch-action:none}
+</style>
+ <div class="stage" id="stage" tabindex="0" aria-label="Your blob. Double-tap or press Enter to breathe. Tap to poke, hold to cuddle, drag to pull.">
+  <svg id="svg" viewBox="-220 -230 440 460" aria-hidden="true">
+   <defs>
+    <radialGradient id="g" cx="38%" cy="30%" r="80%"><stop offset="0" id="s0"/><stop offset=".5" id="s1"/><stop offset="1" id="s2"/></radialGradient>
+    <radialGradient id="halo"><stop offset="0" id="h0" stop-opacity=".32"/><stop offset="1" id="h1" stop-opacity="0"/></radialGradient>
+    <clipPath id="clip"><path id="clipP"/></clipPath>
+    <filter id="blur"><feGaussianBlur stdDeviation="7"/></filter>
+   </defs>
+   <circle id="haloC" r="200" fill="url(#halo)"/>
+   <ellipse id="shadow" rx="100" ry="12" fill="currentColor" opacity=".07"/>
+   <g id="motes" fill="currentColor"></g>
+   <g id="tend" fill="none" stroke-linecap="round" stroke-linejoin="round"></g>
+   <g id="back"></g>
+   <g id="fur" stroke-linecap="round" fill="none"></g>
+   <path id="blob" fill="url(#g)"/>
+   <g clip-path="url(#clip)"><g id="tex"></g></g>
+   <ellipse id="shine" rx="30" ry="18" fill="#fff" opacity=".35" filter="url(#blur)"/>
+   <g id="feat"></g>
+   <g id="drops"></g>
+   <g id="hearts" fill="#ff7aa2"></g>
+  </svg>
+ </div>
+
+<style>
+.cue{text-align:center;padding-top:4px}
+.mood{font-size:13px;color:var(--soft);min-height:18px}
+.phase{font-size:clamp(24px,6.5vw,32px);line-height:1.15;margin-top:4px}
+.sub{font-size:13px;color:var(--soft);min-height:18px;margin-top:2px}
+.ctl{padding-top:12px}
+.row{display:flex;gap:6px;justify-content:center;flex-wrap:nowrap}
+.row .chip{padding:6px 12px}
+.desc{text-align:center;font-size:12.5px;color:var(--soft);margin:8px 0 0;min-height:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.prog{display:flex;align-items:center;gap:12px;margin-top:10px}
+.bar{flex:1;height:3px;border-radius:3px;background:var(--line);overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--ink);opacity:.45}
+@media (max-height:640px){h1{font-size:20px}.name{margin-top:6px}.traits{-webkit-line-clamp:1}.phase{font-size:22px;margin-top:0}.ctl{padding-top:6px}.prog{margin-top:6px}.chip{min-height:34px}}
+@media (max-width:370px){.row .chip{padding:6px 9px;font-size:13px}}
+</style>
+ <div class="px cue" aria-live="polite">
+  <div class="mood" id="mood">&nbsp;</div>
+  <div class="phase" id="phase">Double-tap me</div>
+  <div class="sub" id="sub">tap to poke · hold to cuddle · drag to pull</div>
+ </div>
+ <div class="px ctl">
+  <div class="row" id="patterns"></div>
+  <p class="desc" id="pdesc"></p>
+  <div class="prog"><button class="chip" id="len" aria-label="Session length">3 min</button><div class="bar"><i id="prog"></i></div></div>
+ </div>
+</div>
+
+<style>
+.veil{position:fixed;inset:0;background:#0003;display:none;z-index:5}
+.veil.on{display:block}
+.panel{position:fixed;z-index:6;left:50%;transform:translateX(-50%);width:min(92vw,380px);background:var(--chip);border:1px solid var(--line);border-radius:20px;padding:16px;box-shadow:0 12px 40px #0002;display:none}
+.panel.on{display:block}
+.panel h2{font-size:16px;font-weight:400;margin:0 0 12px;display:flex;justify-content:space-between;align-items:center}
+.x{background:none;border:0;cursor:pointer;font-size:22px;line-height:1;padding:4px 8px;color:var(--soft)}
+.opt{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid var(--line)}
+.opt span small{display:block;color:var(--soft);font-size:12px}
+.seg{display:flex;gap:4px}
+#soundP{top:max(56px,calc(env(safe-area-inset-top) + 50px))}
+#findP{top:max(56px,calc(env(safe-area-inset-top) + 50px));max-height:calc(100dvh - 80px);display:none;flex-direction:column}
+#findP.on{display:flex}
+.fctl{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+.fctl input,.fctl select{min-height:42px;font-size:16px;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:6px 10px;width:100%}
+.fctl input{grid-column:1/-1}
+.res{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px;overflow:auto;min-height:0}
+.res button{display:flex;align-items:center;gap:8px;min-height:38px;padding:5px 12px 5px 7px;border-radius:999px;border:1px solid var(--line);background:var(--bg);cursor:pointer;font-size:14px}
+.res i{width:18px;height:18px;border-radius:50%;flex:none}
+.res small{color:var(--soft)}
+.none,.met{font-size:13px;color:var(--soft);margin:10px 0 0}
+</style>
+<div class="veil" id="veil"></div>
+<div class="panel" id="soundP" role="dialog" aria-label="Sound">
+ <h2>Sound <button class="x" data-close aria-label="Close">×</button></h2>
+ <div class="opt"><span>Blob voice<small>tiny, quiet, breathy</small></span><button class="chip" id="voice" aria-pressed="false">Off</button></div>
+ <div class="opt"><span>Soft chime<small>at each breath change</small></span><button class="chip" id="snd" aria-pressed="false">Off</button></div>
+ <div class="opt"><span>Background<small>soft rain or white noise</small></span><div class="seg" id="noise"></div></div>
+</div>
+<div class="panel" id="findP" role="dialog" aria-label="Find a blob">
+ <h2>Find a blob <button class="x" data-close aria-label="Close">×</button></h2>
+ <div class="fctl">
+  <input id="q" type="search" placeholder="Name, number or trait, e.g. hairy" aria-label="Search blobs">
+  <select id="cat" aria-label="Category"><option value="">Any category</option><option value="react">Personality</option><option value="color">Colour</option><option value="tex">Texture</option><option value="eyes">Face</option><option value="extra">Feature</option><option value="rel">When let go</option></select>
+  <select id="val" aria-label="Value"><option value="">Any</option></select>
+ </div>
+ <div class="res" id="res"></div>
+ <p class="met" id="met"></p>
+</div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const NS='http://www.w3.org/2000/svg';
+const P=[
+ {id:'calm',n:'Calm',d:'Calm down: in for 4, out for 6.',s:[['in',4],['out',6]]},
+ {id:'anger',n:'Anger',d:'Let anger out: in for 4, blow it all out for 8.',s:[['in',4],['blow',8]]},
+ {id:'sleep',n:'Sleep',d:'For sleep: in for 4, hold for 7, out for 8.',s:[['in',4],['hold',7],['out',8]]},
+ {id:'sigh',n:'Sigh',d:'Quick relief: two sips in, one long sigh out.',s:[['in',2.5],['top',1],['out',7]]},
+ {id:'focus',n:'Focus',d:'Steady focus: in, hold, out, rest. 4 each.',s:[['in',4],['hold',4],['out',4],['rest',4]]}
+];
+const L=[[1,'1 min'],[3,'3 min'],[5,'5 min'],[0,'No limit']];
+const W={in:'Breathe in',hold:'Hold',out:'Breathe out',blow:'Blow it out',rest:'Rest',top:'Sip a little more'};
+const PAL=[['peach','#ffe3d3','#ffa98f','#e0607e'],['lilac','#f3e6ff','#c3a3ff','#7b5cd6'],['sky','#e0f7ff','#7fcdf0','#3a7bd5'],['mint','#e8fff2','#8fe0bd','#2f9e8f'],['honey','#fff4cf','#ffcf6b','#f08a4b'],['rose','#ffe6ee','#ff9ec0','#c2457a'],['moss','#f1f7d8','#b9d36b','#5f8a3a'],['dusk','#ffe0f0','#d58cd8','#5b4bb7'],['lagoon','#d9fff8','#5fd3c4','#226f8f'],['ember','#ffe2c4','#ff8a5c','#b8324a'],['cloud','#ffffff','#d9dde8','#8e97ad'],['indigo','#dedbff','#7c80e0','#2f3280'],['berry','#ffd9e6','#e0569b','#6c1e5a'],['lemon','#fffbd6','#f2e86b','#9fbf3a'],['coral','#ffe9df','#ff7f6e','#c43d55']];
+const TEX=['smooth','silky','hairy','corduroy','slimy','spotted','speckled','striped','ringed','glowing'];
+const EYES=['faceless','dot eyes','dot eyes','sparkly eyes','sparkly eyes','bean eyes','sleepy eyes','happy eyes','blushing','blushing'];
+const EXTRA=['none','none','none','mouth','nose','ears','ears','antennae','tendrils','cilia','tuft','feet','tail','horns','bubbles'];
+const REACT=['shy','curious','prickly','giggly'];
+const REL=['bouncy','slingshot','scatters','wanders'];
+const RELSAY={bouncy:'boinged back',slingshot:'slingshotted home','scatters':'scattered into droplets!',wanders:'likes it over here'};
+const KINDS=['coo','squeak','purr','bubble','chirp','hum','trill','mew'];
+const SAY={shy:['flinched!','scooted away','is a little shy','shivered'],curious:['leans in','is curious about you','wants more pets','wiggled closer'],prickly:['got all spiky','bristled up','went pointy','puffed up'],giggly:['giggled','jiggled happily','bounced','did a wobble']};
+const POKE=['went boop','squished','said eep','wobbled','jiggled'];
+const A=['Mo','Pi','Lu','Nu','Fo','Zu','Ki','Po','Wu','Bo','Mi','Ta','Oo','Ri','Sa','Fen','Gli','Ume','Dou','Yu'];
+const B=['chi','bble','mo','pu','li','ffle','nk','bo','sh','mi','zzle','ri','po','mble','to','loo','nu','ffy'];
+const rng=s=>()=>{s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+const pick=(r,a)=>a[Math.floor(r()*a.length)];
+
+function makeType(n){
+ const r=rng(n*7919+31);
+ const t={n,pal:pick(r,PAL),tex:pick(r,TEX),eyes:pick(r,EYES),extra:pick(r,EXTRA),react:pick(r,REACT),rel:REL[(n*3+1)%4],
+  k:3+Math.floor(r()*6),ph:r()*6.28,pw:r()<.5?1.2:3.5,arm:.35+r()*.3,twist:.4+r()*1.2,sq:.88+r()*.14,
+  harm:[0,1,2].map(()=>[2+Math.floor(r()*4),.015+r()*.035,.4+r()*.8,r()*6.28]),
+  name:pick(r,A)+pick(r,B),dots:[],sub:Math.floor(r()*5),
+  vk:KINDS[(n*5)%8],vf:230*2**(((n*17)%50)/50*1.9),vr:4+r()*4};
+ if(n===7||n===33)t.eyes='three eyes';
+ if(t.tex==='slimy')t.harm.forEach(h=>h[1]*=1.6);t.color=t.pal[0];
+ const k=t.tex==='speckled'?70:t.tex==='spotted'?10:t.tex==='striped'?6:t.tex==='ringed'?5:t.tex==='hairy'?40:t.tex==='silky'?4:t.tex==='slimy'?7:0;
+ for(let i=0;i<k;i++)t.dots.push([r()*2-1,r()*2-1,r()]);
+ return t;
+}
+const EARS=['round ears','cat ears','bunny ears','bear ears','floppy ears'];
+const featName=T=>T.extra==='none'?'':T.extra==='ears'?EARS[T.sub]:T.extra==='mouth'||T.extra==='nose'||T.extra==='tuft'||T.extra==='tail'?'a '+T.extra:T.extra==='feet'?'tiny feet':T.extra;
+const traits=T=>[T.react,T.color,T.tex,T.eyes,featName(T)?'with '+featName(T):''].filter(Boolean).join(' · ');
+const ALL=[...Array(50)].map((_,i)=>makeType(i+1));
+
+let st={p:'calm',len:3,snd:false,voice:false,noise:'off',last:0,seen:[]};
+try{Object.assign(st,JSON.parse(localStorage.getItem('blob-pet3')||'{}'))}catch(e){}
+if(!P.find(p=>p.id===st.p))st.p='calm';if(st.noise==='green')st.noise='rain';
+const save=()=>{try{localStorage.setItem('blob-pet3',JSON.stringify(st))}catch(e){}};
+const el=(tag,at,par)=>{const e=document.createElementNS(NS,tag);for(const k in at)e.setAttribute(k,at[k]);par&&par.appendChild(e);return e};
+
+let T,mouth=null,furEls=[],tendEls=[],eyeEls=[],moteEls=[],dropEls=[],heartEls=[],extraEls={};
+function load(n){
+ T=ALL[n-1];st.last=n;if(!st.seen.includes(n))st.seen.push(n);save();
+ const [,c0,c1,c2]=T.pal;
+ $('s0').setAttribute('stop-color',c0);$('s1').setAttribute('stop-color',c1);$('s2').setAttribute('stop-color',c2);
+ $('h0').setAttribute('stop-color',c1);$('h1').setAttribute('stop-color',c1);
+ $('no').textContent='No. '+n;$('nm').textContent=T.name;$('traits').textContent=traits(T);
+ $('met').textContent=`You've met ${st.seen.length} of 50 blobs`;
+ dent=0;dv=0;homeX=homeY=0;homeT=0;scat=null;vis=1;
+ // texture
+ const tx=$('tex');tx.innerHTML='';
+ T.dots.forEach(([x,y,z])=>{
+  if(T.tex==='speckled')el('circle',{cx:x*110,cy:y*110,r:1+z*2,fill:c2,opacity:.35},tx);
+  if(T.tex==='spotted')el('circle',{cx:x*80,cy:y*80,r:8+z*14,fill:c2,opacity:.25},tx);
+  if(T.tex==='striped')el('rect',{x:-160,y:-120+(x+1)*110,width:320,height:6+z*10,fill:c2,opacity:.2,transform:`rotate(${-25+y*10})`},tx);
+  if(T.tex==='hairy')el('path',{d:`M${x*90},${y*90}l${4+z*4},${-8-z*6}`,stroke:c2,'stroke-width':2,opacity:.3,'stroke-linecap':'round'},tx);
+  if(T.tex==='silky')el('ellipse',{cx:x*40,cy:-60+(x+1)*55,rx:150,ry:8+z*8,fill:'#fff',opacity:.22,filter:'url(#blur)',transform:`rotate(${-30+y*12})`},tx);
+  if(T.tex==='slimy')el('circle',{cx:x*70,cy:y*70,r:3+z*7,fill:'#fff',opacity:.4+z*.3},tx);
+  if(T.tex==='ringed')el('circle',{cx:0,cy:0,r:20+((x+1)/2)*90,fill:'none',stroke:c2,'stroke-width':3+z*4,opacity:.18},tx);
+ });
+ if(T.tex==='corduroy')for(let i=-14;i<=14;i++){el('rect',{x:i*11,y:-160,width:5,height:320,rx:2.5,fill:c2,opacity:.18},tx);el('rect',{x:i*11+6,y:-160,width:1.5,height:320,fill:'#fff',opacity:.25},tx)}
+ if(T.tex==='slimy')el('ellipse',{cx:-30,cy:-40,rx:45,ry:16,fill:'#fff',opacity:.45,transform:'rotate(-25)'},tx);
+ if(T.tex==='glowing')el('circle',{id:'core',cx:0,cy:10,r:40,fill:'#fff',opacity:.5,filter:'url(#blur)'},tx);
+ const fg=$('fur');fg.innerHTML='';furEls=[];if(T.tex==='hairy')for(let i=0;i<60;i++)furEls.push(el('path',{stroke:i%2?c1:c2,'stroke-width':2.2},fg));
+ // tendrils / cilia
+ const tg=$('tend');tg.innerHTML='';tendEls=[];
+ const nt=T.extra==='tendrils'?T.k:T.extra==='cilia'?T.k*5:0;
+ for(let i=0;i<nt;i++)tendEls.push(el('path',{stroke:T.extra==='cilia'?c1:c2,'stroke-width':T.extra==='cilia'?2.5:4.5,opacity:.75},tg));
+ // droplets for scattering
+ const dg=$('drops');dg.innerHTML='';dropEls=[...Array(9)].map(()=>el('circle',{r:0,fill:'url(#g)'},dg));
+ // face and feature
+ const f=$('feat'),bk=$('back');f.innerHTML='';bk.innerHTML='';eyeEls=[];mouth=null;extraEls={};
+ const ink='#2a2230';
+ const eye=(x,y,kind)=>{const g=el('g',{transform:`translate(${x},${y})`},f),lid=el('g',{},g),o={g,lid,x,y,kind};
+  if(kind==='sleepy'){el('path',{d:'M-8,0Q0,6 8,0',fill:'none',stroke:ink,'stroke-width':3,'stroke-linecap':'round'},lid);o.fixed=1}
+  else if(kind==='happy'){el('path',{d:'M-8,3Q0,-6 8,3',fill:'none',stroke:ink,'stroke-width':3,'stroke-linecap':'round'},lid);o.fixed=1}
+  else if(kind==='dot'){el('circle',{r:5.5,fill:ink},lid);el('circle',{cx:-1.6,cy:-1.8,r:1.7,fill:'#fff'},lid)}
+  else if(kind==='bean'){el('ellipse',{rx:5.5,ry:8.5,fill:ink},lid);el('circle',{cx:-1.6,cy:-3.4,r:2,fill:'#fff'},lid)}
+  else if(kind==='small'){el('circle',{r:5,fill:ink},lid);el('circle',{cx:-1.5,cy:-1.6,r:1.6,fill:'#fff'},lid)}
+  else{el('circle',{r:9.5,fill:ink},lid);el('circle',{cx:-3,cy:-3.4,r:3.4,fill:'#fff'},lid);el('circle',{cx:3,cy:3,r:1.5,fill:'#fff',opacity:.85},lid)}
+  eyeEls.push(o)};
+ const E=T.eyes;
+ if(E==='dot eyes'){eye(-20,0,'dot');eye(20,0,'dot')}
+ if(E==='sparkly eyes'||E==='blushing'){eye(-24,0,'big');eye(24,0,'big')}
+ if(E==='bean eyes'){eye(-20,-2,'bean');eye(20,-2,'bean')}
+ if(E==='sleepy eyes'){eye(-22,0,'sleepy');eye(22,0,'sleepy')}
+ if(E==='happy eyes'){eye(-22,0,'happy');eye(22,0,'happy')}
+ if(E==='three eyes'){eye(-24,2,'small');eye(0,-8,'small');eye(24,2,'small')}
+ if(E==='blushing'||E==='happy eyes')[-1,1].forEach(s=>el('ellipse',{cx:s*40,cy:13,rx:9,ry:5,fill:'#ff7aa2',opacity:.42},f));
+ const X=T.extra;
+ if(X==='mouth'){if(T.sub%3===0)mouth=el('ellipse',{cx:0,cy:20,rx:5,ry:3,fill:ink},f);
+  else el('path',{class:'mth',d:T.sub%3===1?'M-7,17Q0,24 7,17':'M-8,18Q-4,23 0,18Q4,23 8,18',fill:'none',stroke:ink,'stroke-width':2.6,'stroke-linecap':'round'},f)}
+ if(X==='nose')el('path',{d:T.sub%2?'M-5,10Q0,5 5,10Q0,15 -5,10Z':'M-4,9a4,3 0 1,0 8,0a4,3 0 1,0 -8,0',fill:c2},f);
+ if(X==='ears'){const s=T.sub;[-1,1].forEach(g=>{
+  if(s===0){el('circle',{cx:g*44,cy:-78,r:14,fill:c1,stroke:c2,'stroke-width':2.5},bk);el('circle',{cx:g*44,cy:-78,r:7,fill:'#ffb3c6',opacity:.6},bk)}
+  if(s===1){el('path',{d:`M${g*28},-80Q${g*40},-112 ${g*50},-110Q${g*56},-92 ${g*58},-70Z`,fill:c1,stroke:c2,'stroke-width':2.5,'stroke-linejoin':'round'},bk);el('path',{d:`M${g*38},-82Q${g*44},-100 ${g*49},-100Q${g*52},-90 ${g*52},-78Z`,fill:'#ffb3c6',opacity:.55},bk)}
+  if(s===2){el('ellipse',{cx:g*22,cy:-112,rx:9,ry:26,fill:c1,stroke:c2,'stroke-width':2.5,transform:`rotate(${g*10} ${g*22} -88)`},bk);el('ellipse',{cx:g*22,cy:-110,rx:4,ry:17,fill:'#ffb3c6',opacity:.55,transform:`rotate(${g*10} ${g*22} -88)`},bk)}
+  if(s===3){el('circle',{cx:g*36,cy:-84,r:10,fill:c2},bk)}
+  if(s===4){el('ellipse',{cx:g*84,cy:-26,rx:10,ry:22,fill:c1,stroke:c2,'stroke-width':2.5,transform:`rotate(${g*-28} ${g*84} -44)`},bk)}})}
+ if(X==='antennae'){extraEls.ant=[-1,1].map(g=>({g,p:el('path',{fill:'none',stroke:c2,'stroke-width':3.5,'stroke-linecap':'round'},f),k:el('circle',{r:6,fill:c1,stroke:c2,'stroke-width':2},f)}))}
+ if(X==='tuft')extraEls.tuft=el('path',{fill:'none',stroke:c2,'stroke-width':4,'stroke-linecap':'round'},f);
+ if(X==='horns')[-1,1].forEach(g=>el('path',{d:`M${g*22},-84Q${g*26},-108 ${g*34},-110Q${g*38},-96 ${g*38},-80Z`,fill:c0,stroke:c2,'stroke-width':2.5,'stroke-linejoin':'round'},bk));
+ if(X==='feet')extraEls.feet=[-1,1].map(g=>el('ellipse',{cx:g*28,cy:92,rx:14,ry:8,fill:c2},bk));
+ if(X==='tail')extraEls.tail=el('path',{fill:'none',stroke:c2,'stroke-width':6,'stroke-linecap':'round'},bk);
+ if(X==='bubbles')extraEls.bub=[0,1,2].map(i=>el('circle',{r:5+i*2,fill:'#fff','fill-opacity':.25,stroke:'#fff','stroke-opacity':.7,'stroke-width':1.5},f));
+ say('says hello',1);voice('hi');
+}
+
+// ui
+function ui(){
+ $('patterns').innerHTML=P.map(p=>`<button class="chip" data-v="${p.id}" aria-pressed="${st.p===p.id}">${p.n}</button>`).join('');
+ $('pdesc').textContent=P.find(p=>p.id===st.p).d;
+ $('len').textContent=L.find(l=>l[0]===st.len)[1];
+ $('voice').textContent=st.voice?'On':'Off';$('voice').setAttribute('aria-pressed',st.voice);
+ $('snd').textContent=st.snd?'On':'Off';$('snd').setAttribute('aria-pressed',st.snd);
+ $('noise').innerHTML=['off','rain','white'].map(v=>`<button class="chip" data-v="${v}" aria-pressed="${st.noise===v}">${v[0].toUpperCase()+v.slice(1)}</button>`).join('');
+}
+$('patterns').onclick=e=>{const b=e.target.closest('button');if(!b)return;st.p=b.dataset.v;save();ui();reset()};
+$('len').onclick=()=>{const i=L.findIndex(l=>l[0]===st.len);st.len=L[(i+1)%L.length][0];save();ui()};
+$('voice').onclick=()=>{st.voice=!st.voice;save();ui();if(st.voice){getAC();voice('hi')}};
+$('snd').onclick=()=>{st.snd=!st.snd;save();ui();if(st.snd)chime('in')};
+$('noise').onclick=e=>{const b=e.target.closest('button');if(!b)return;st.noise=b.dataset.v;save();ui();bg()};
+$('next').onclick=()=>{let n;do n=1+Math.floor(Math.random()*50);while(n===T.n);load(n);agit=.6};
+// panels
+const open=id=>{$('veil').classList.add('on');$(id).classList.add('on');if(id==='findP'){find();setTimeout(()=>$('q').focus(),50)}};
+const closeAll=()=>{$('veil').classList.remove('on');document.querySelectorAll('.panel').forEach(p=>p.classList.remove('on'))};
+$('soundB').onclick=()=>open('soundP');$('findB').onclick=()=>open('findP');$('veil').onclick=closeAll;
+document.querySelectorAll('[data-close]').forEach(b=>b.onclick=closeAll);
+addEventListener('keydown',e=>{if(e.key==='Escape')closeAll()});
+// theme
+const rootEl=document.documentElement;
+const SUN='<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/>';
+const MOON='<path d="M20 14.5A8 8 0 019.5 4a8 8 0 1010.5 10.5z"/>';
+const isDark=()=>rootEl.dataset.theme?rootEl.dataset.theme==='dark':matchMedia('(prefers-color-scheme: dark)').matches;
+const themeIcon=()=>{$('themeI').innerHTML=isDark()?SUN:MOON;$('themeB').setAttribute('aria-label',isDark()?'Switch to light':'Switch to dark')};
+try{const th=localStorage.getItem('blob-theme');if(th)rootEl.dataset.theme=th}catch(e){}
+$('themeB').onclick=()=>{const th=isDark()?'light':'dark';rootEl.dataset.theme=th;try{localStorage.setItem('blob-theme',th)}catch(e){}themeIcon()};
+themeIcon();new MutationObserver(themeIcon).observe(rootEl,{attributes:true,attributeFilter:['data-theme']});
+// search
+const VALS={react:REACT,color:PAL.map(p=>p[0]),tex:TEX,eyes:[...new Set(EYES),'three eyes'],extra:[...new Set(EXTRA)],rel:REL};
+$('cat').onchange=()=>{const c=$('cat').value;$('val').innerHTML='<option value="">Any</option>'+(c?VALS[c].map(v=>`<option>${v}</option>`).join(''):'');find()};
+$('val').onchange=()=>find();$('q').oninput=()=>find();
+function find(){const q=$('q').value.trim().toLowerCase(),c=$('cat').value,v=$('val').value;
+ const hits=ALL.filter(x=>(!c||!v||x[c]===v)&&(!q||String(x.n)===q||(x.name+' '+traits(x)+' '+x.rel).toLowerCase().includes(q)));
+ $('res').innerHTML=hits.map(x=>`<button data-n="${x.n}" title="${traits(x)}"><i style="background:radial-gradient(circle at 35% 30%,${x.pal[1]},${x.pal[2]} 55%,${x.pal[3]})"></i>${x.name} <small>No. ${x.n}</small></button>`).join('')||'<p class="none">No blob like that. Try another word.</p>'}
+$('res').onclick=e=>{const b=e.target.closest('button');if(!b)return;load(+b.dataset.n);agit=.5;closeAll()};
+
+let lastSay=0;
+function say(s,force){const now=performance.now();if(!force&&now-lastSay<1500)return false;lastSay=now;$('mood').textContent=T.name+' '+s;return true}
+
+// ---------- sound ----------
+let ac,pink,white,master,bgSrc=null;
+function getAC(){try{if(!ac){ac=new (window.AudioContext||window.webkitAudioContext)();master=ac.createGain();master.gain.value=1;master.connect(ac.destination);
+  pink=ac.createBuffer(1,ac.sampleRate*2,ac.sampleRate);white=ac.createBuffer(2,ac.sampleRate*3,ac.sampleRate);
+  const d=pink.getChannelData(0);let l=0;for(let i=0;i<d.length;i++){l=(l+.04*(Math.random()*2-1))/1.04;d[i]=l*3.5}
+  for(let c=0;c<2;c++){const w=white.getChannelData(c);for(let i=0;i<w.length;i++)w[i]=Math.random()*2-1}}
+ if(ac.state==='suspended')ac.resume()}catch(e){}return ac}
+const VOL=.024;
+let rainTimer=null;
+function drop(at,big){const s=ac.createBufferSource(),f=ac.createBiquadFilter(),g=ac.createGain(),pn=ac.createStereoPanner?ac.createStereoPanner():null,d=big?.07:.02+Math.random()*.03;
+ s.buffer=white;f.type='bandpass';f.frequency.value=big?900+Math.random()*900:1800+Math.random()*3800;f.Q.value=1+Math.random()*3;
+ const v=(big?.05:.008+Math.random()*.02);g.gain.setValueAtTime(0,at);g.gain.linearRampToValueAtTime(v,at+.003);g.gain.exponentialRampToValueAtTime(.0001,at+d);
+ let n=s.connect(f).connect(g);if(pn){pn.pan.value=Math.random()*1.6-.8;n=n.connect(pn)}n.connect(bgSrc.g);s.start(at,Math.random()*2.5,d+.02)}
+function bg(){try{if(rainTimer){clearInterval(rainTimer);rainTimer=null}
+ if(bgSrc){const g=bgSrc.g,t=ac.currentTime;g.gain.cancelScheduledValues(t);g.gain.setValueAtTime(g.gain.value,t);g.gain.linearRampToValueAtTime(0,t+.6);bgSrc.s.stop(t+.7);bgSrc=null}
+ if(st.noise==='off'||!getAC())return;
+ const s=ac.createBufferSource(),f=ac.createBiquadFilter(),g=ac.createGain(),t=ac.currentTime;s.buffer=white;s.loop=true;
+ if(st.noise==='rain'){
+  // soft wash of distant rain, plus scattered drops tapping nearby
+  const hp=ac.createBiquadFilter(),w=ac.createGain();hp.type='highpass';hp.frequency.value=250;f.type='lowpass';f.frequency.value=1600;w.gain.value=.22;
+  s.connect(hp).connect(f).connect(w).connect(g);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.32,t+1.5);g.connect(master);s.start();bgSrc={s,g};
+  rainTimer=setInterval(()=>{if(!bgSrc)return;const now=ac.currentTime;for(let i=0;i<5;i++)drop(now+.05+Math.random()*.1,Math.random()<.04)},100)}
+ else{f.type='lowpass';f.frequency.value=8000;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.028,t+1.2);s.connect(f).connect(g).connect(master);s.start();bgSrc={s,g}}
+}catch(e){}}
+function breath(k,dur,v=1){if(!st.voice||!getAC())return;try{const t=ac.currentTime,src=ac.createBufferSource(),f=ac.createBiquadFilter(),g=ac.createGain();
+ src.buffer=pink;src.loop=true;f.type='bandpass';f.Q.value=.9;const lo=T.vf*.9,hi=T.vf*2.6;
+ f.frequency.setValueAtTime(k==='out'?hi:lo,t);f.frequency.linearRampToValueAtTime(k==='out'?lo:hi,t+dur);
+ g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(VOL*v*(k==='out'?1:.8),t+dur*.35);g.gain.linearRampToValueAtTime(0,t+dur*.95);
+ src.connect(f).connect(g).connect(master);src.start(t);src.stop(t+dur)}catch(e){}}
+// each blob: one of 8 voice kinds, its own pitch (no two alike) and its own vibrato
+function voice(mood){if(!st.voice||!getAC())return;try{const t=ac.currentTime,F=T.vf,kind=T.vk;
+ const up=mood==='happy'||mood==='hi'||mood==='pull',sh=mood==='startled',cz=mood==='cuddle',pk=mood==='poke';
+ const PM=sh?1.12:cz?.85:1,DM=cz?1.8:pk?.6:mood==='pull'?2.2:1;
+ const tone=(f0,f1,s,d,type='sine',v=1,o={})=>{const os=ac.createOscillator(),g=ac.createGain(),fl=ac.createBiquadFilter();
+  if(o.form){fl.type='bandpass';fl.Q.value=3;fl.frequency.setValueAtTime(o.form[0],t+s);fl.frequency.linearRampToValueAtTime(o.form[1],t+s+d)}else{fl.type='lowpass';fl.frequency.value=F*2}
+  os.type=type;os.frequency.setValueAtTime(f0*PM,t+s);os.frequency.exponentialRampToValueAtTime(f1*PM,t+s+d);
+  if(o.vib){const lf=ac.createOscillator(),lg=ac.createGain();lf.frequency.value=o.vr||T.vr;lg.gain.value=f0*o.vib;lf.connect(lg).connect(os.frequency);lf.start(t+s);lf.stop(t+s+d+.05)}
+  if(o.am){const lf=ac.createOscillator(),lg=ac.createGain();lf.frequency.value=o.am;lg.gain.value=VOL*.4*v;lf.connect(lg).connect(g.gain);lf.start(t+s);lf.stop(t+s+d+.05)}
+  g.gain.setValueAtTime(0,t+s);g.gain.linearRampToValueAtTime(VOL*.7*v,t+s+Math.min(.09,d*.4));g.gain.exponentialRampToValueAtTime(.0001,t+s+d);
+  os.connect(fl).connect(g).connect(master);os.start(t+s);os.stop(t+s+d+.05)};
+ if(kind==='coo'){tone(F*1.1,F*(up?1.35:.8),0,.3*DM,'sine',1,{vib:.025});if(up)tone(F*1.3,F*1.05,.28*DM,.26*DM)}
+ if(kind==='squeak'){tone(F*1.5,F*(sh?2.1:1.8),0,.14*DM,'sine');if(!pk)tone(F*1.6,F*1.9,.18*DM,.12*DM,'sine',.6)}
+ if(kind==='purr')tone(F*.5,F*(up?.56:.48),0,.6*DM,'sine',1,{am:9});
+ if(kind==='bubble'){for(let i=0;i<(pk?2:up?4:3);i++){const p=F*(1.2+((i*7+T.n)%5)*.15);tone(p,p*1.3,i*.11,.09)}}
+ if(kind==='chirp'){for(let i=0;i<(pk?1:2);i++)tone(F*1.4,F*(1.9+i*.15),i*.12,.09,'sine',.8)}
+ if(kind==='hum'){tone(F*.8,F*(up?.95:.75),0,.5*DM,'sine',1,{vib:.012});tone(F*1.6,F*(up?1.9:1.5),0,.5*DM,'sine',.3)}
+ if(kind==='trill')tone(F*1.2,F*(up?1.4:1.0),0,.4*DM,'sine',.9,{vib:.035,vr:11});
+ if(kind==='mew')tone(F*1.3,F*(up?1.5:1),0,.36*DM,'triangle',.8,{form:[F*2.4,F*1.5]});
+}catch(e){}}
+function chime(k){if(!st.snd||!getAC())return;try{const o=ac.createOscillator(),g=ac.createGain();o.type='sine';o.frequency.value={in:392,top:440,hold:330,rest:330,out:262,blow:247}[k];g.gain.setValueAtTime(0,ac.currentTime);g.gain.linearRampToValueAtTime(.06,ac.currentTime+.08);g.gain.exponentialRampToValueAtTime(.0001,ac.currentTime+1.8);o.connect(g).connect(master);o.start();o.stop(ac.currentTime+2)}catch(e){}}
+
+// ---------- breathing ----------
+let run=false,done=false,t0=0,elapsed=0,pi=-1,u=.15,agit=0;
+const pat=()=>P.find(p=>p.id===st.p);
+const isOut=k=>k==='out'||k==='blow';
+function reset(){run=false;done=false;elapsed=0;pi=-1;$('phase').textContent='Double-tap me';$('sub').textContent='tap to poke · hold to cuddle · drag to pull';$('prog').style.width='0'}
+function toggle(){if(done)reset();run=!run;getAC();
+ if(run){t0=performance.now()-elapsed*1000;pi=-1}
+ else{$('phase').textContent='Paused';$('sub').textContent='double-tap to keep going'}}
+function level(p,i){let l=0;for(let j=0;j<i;j++){const k=p.s[j][0];if(k==='in')l=p.id==='sigh'?.75:1;if(k==='top')l=1;if(isOut(k))l=0}return l}
+const ease=x=>.5-.5*Math.cos(Math.PI*x);
+
+// ---------- touch: tap = poke, double-tap = breathe, hold = cuddle, drag = pull ----------
+const svg=$('svg');let ptr={x:0,y:0,in:false,lx:0,ly:0,lt:0,mouse:true},press=null,drag=false,cuddle=false,lastTap=0,lastTapXY=[0,0];
+let R=100,bx=0,by=0,bvx=0,bvy=0,homeX=0,homeY=0,homeT=0,rot=0,dent=0,dv=0,dentA=0,dentW=.3,vis=1,scat=null,squash=1,hb=230,wb=220;
+function toSvg(e){const m=svg.getScreenCTM();if(!m)return{x:0,y:0};const p=new DOMPoint(e.clientX,e.clientY).matrixTransform(m.inverse());return{x:p.x,y:p.y}}
+svg.addEventListener('pointerdown',e=>{getAC();const p=toSvg(e);ptr.mouse=e.pointerType==='mouse';
+ press={x:e.clientX,y:e.clientY,t:performance.now(),moved:false,grab:Math.hypot(p.x-bx,p.y-by)<R*1.35,sx:p.x,sy:p.y,bx,by};
+ try{svg.setPointerCapture(e.pointerId)}catch(_){} ptr.x=p.x;ptr.y=p.y;ptr.in=true});
+svg.addEventListener('pointermove',e=>{const p=toSvg(e),now=performance.now();const sp=Math.hypot(p.x-ptr.lx,p.y-ptr.ly)/Math.max(16,now-ptr.lt);
+ ptr.x=p.x;ptr.y=p.y;ptr.lx=p.x;ptr.ly=p.y;ptr.lt=now;
+ if(press){if(!press.moved&&Math.hypot(e.clientX-press.x,e.clientY-press.y)>10){press.moved=true;if(press.grab&&!cuddle){drag=true;if(say('is being pulled!'))voice('pull')}}}
+ else if(e.pointerType==='mouse'){const near=Math.hypot(p.x-bx,p.y-by)<R*1.4;if(near&&!ptr.in){agit=Math.min(1,agit+.35);if(say(pick(Math.random,SAY[T.react])))voice(T.react==='shy'||T.react==='prickly'?'startled':'happy')}
+  ptr.in=true;agit=Math.min(1,agit+sp*.04);if(sp>1.4&&say(pick(Math.random,SAY[T.react])))voice(T.react==='shy'||T.react==='prickly'?'startled':'happy')}});
+svg.addEventListener('pointerleave',()=>{if(!press)ptr.in=false});
+function endPress(e){if(!press)return;const now=performance.now(),p=press;press=null;
+ if(drag){drag=false;release();}
+ else if(cuddle){cuddle=false;agit=.3;say('wants another cuddle soon',1)}
+ else if(!p.moved){
+  const close=Math.hypot(e.clientX-lastTapXY[0],e.clientY-lastTapXY[1])<40;
+  if(now-lastTap<330&&close){lastTap=0;toggle()}
+  else{lastTap=now;lastTapXY=[e.clientX,e.clientY];if(p.grab)poke(p.sx,p.sy)}}
+ if(e.pointerType!=='mouse')ptr.in=false}
+svg.addEventListener('pointerup',endPress);svg.addEventListener('pointercancel',endPress);
+$('stage').onkeydown=e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();toggle()}};
+function poke(x,y){dentA=Math.atan2((y-by)/T.sq,x-bx);dentW=.25;dv-=.32;agit=Math.min(1,agit+.4);bvy-=2;say(pick(Math.random,POKE),1);voice('poke')}
+function release(){const d=Math.hypot(bx-homeX,by-homeY);say(RELSAY[T.rel],1);voice(T.rel==='scatters'?'startled':'happy');
+ if(T.rel==='slingshot'){bvx=-(bx-homeX)*.22;bvy=-(by-homeY)*.22}
+ if(T.rel==='wanders'){homeX=bx;homeY=by;homeT=lastT+6}
+ if(T.rel==='scatters'&&d>30){scat={t0:lastT,d:dropEls.map((_,i)=>{const a=i/9*6.28+Math.random()*.5,s=7+Math.random()*7;return{x:bx,y:by,vx:Math.cos(a)*s,vy:Math.sin(a)*s,r:9+Math.random()*9}})};homeX=homeY=0}
+ if(T.rel==='bouncy')agit=.5}
+
+// stage size: the viewBox widens with the screen so the blob can be pulled to the sides
+const ro=new ResizeObserver(()=>{const r=$('stage').getBoundingClientRect();if(!r.height)return;hb=230;wb=hb*r.width/r.height;
+ const need=Math.max(1,250/wb);hb*=need;wb*=need;svg.setAttribute('viewBox',`${-wb} ${-hb} ${wb*2} ${hb*2}`)});ro.observe($('stage'));
+
+// ---------- render loop ----------
+const reduce=matchMedia('(prefers-reduced-motion:reduce)').matches;
+let blinkAt=2,blink=0,lastT=0,idleAt=10,heartAt=0,cuddleV=0,hearts=[];
+const motes=[...Array(16)].map(()=>({a:Math.random()*6.28,r:150+Math.random()*60,s:.04+Math.random()*.1,z:1.4+Math.random()*2.4}));
+$('motes').innerHTML=motes.map(()=>'<circle opacity=".22"/>').join('');moteEls=[...$('motes').children];
+heartEls=[...Array(6)].map(()=>el('path',{d:'M0,3C-6,-3 -10,2 0,9C10,2 6,-3 0,3Z',opacity:0},$('hearts')));
+function smooth(pts){const N=pts.length;let d='';for(let i=0;i<N;i++){const p0=pts[(i-1+N)%N],p1=pts[i],p2=pts[(i+1)%N],p3=pts[(i+2)%N];
+ if(!i)d+=`M${p1[0].toFixed(1)},${p1[1].toFixed(1)}`;
+ d+=`C${(p1[0]+(p2[0]-p0[0])/6).toFixed(1)},${(p1[1]+(p2[1]-p0[1])/6).toFixed(1)} ${(p2[0]-(p3[0]-p1[0])/6).toFixed(1)},${(p2[1]-(p3[1]-p1[1])/6).toFixed(1)} ${p2[0].toFixed(1)},${p2[1].toFixed(1)}`}return d+'Z'}
+const f1=v=>v.toFixed(1),set=(e,o)=>{for(const k in o)e.setAttribute(k,o[k])};
+
+function frame(now){
+ const t=now/1000,dt=Math.min(.05,t-(lastT||t));lastT=t;const sp=reduce?.3:1;
+ // hold to cuddle
+ if(press&&!press.moved&&press.grab&&!cuddle&&now-press.t>450){cuddle=true;say('loves the cuddle',1);voice('cuddle');cuddleV=t+1.6}
+ if(cuddle&&t>heartAt){heartAt=t+.45;hearts.push({x:bx+(Math.random()-.5)*R,y:by-R*.6,t0:t});if(hearts.length>6)hearts.shift()}
+ // breathing
+ let target=.15+.08*Math.sin(t*.9);
+ if(run){
+  elapsed=(now-t0)/1000;const p=pat(),cyc=p.s.reduce((a,s)=>a+s[1],0),total=st.len*60;
+  if(total&&elapsed>=total){run=false;done=true;$('phase').textContent='All done';$('sub').textContent=`${T.name} feels calmer. So do you, maybe.`;$('prog').style.width='100%'}
+  else{let x=elapsed%cyc,i=0;while(x>=p.s[i][1]){x-=p.s[i][1];i++}
+   const [k,dur]=p.s[i],f=ease(x/dur),from=level(p,i);
+   const to=k==='in'?(p.id==='sigh'?.75:1):k==='top'?1:isOut(k)?0:from;
+   target=from+(to-from)*f;
+   if(i!==pi){pi=i;$('phase').textContent=W[k];chime(k);if(k==='in'||k==='top')breath('in',dur);if(isOut(k))breath('out',dur,k==='blow'?1.4:1);
+    $('mood').textContent=T.name+(k==='in'||k==='top'?' unfurls with you':isOut(k)?' curls back up':' waits with you')}
+   $('sub').textContent=Math.ceil(dur-x);
+   $('prog').style.width=(total?elapsed/total:(elapsed%cyc)/cyc)*100+'%'}
+ }
+ u+=(target-u)*(run?.2:.04);agit*=.96;
+ squash+=((cuddle?.82:1)-squash)*.12;
+ // scatter into droplets and back
+ let visT=1;
+ if(scat){const e=t-scat.t0;visT=e<1.25?0:1;
+  scat.d.forEach((d,i)=>{if(e<.55){d.x+=d.vx;d.y+=d.vy;d.vx*=.9;d.vy*=.9}else{d.x+=(bx-d.x)*.12;d.y+=(by-d.y)*.12}
+   set(dropEls[i],{cx:f1(d.x),cy:f1(d.y),r:f1(d.r*(e<1.25?1:Math.max(0,1-(e-1.25)*5)))})});
+  if(e>1.5){scat=null;agit=.6;dropEls.forEach(d=>d.setAttribute('r',0));say('is all back together',1);voice('hi')}}
+ vis+=(visT-vis)*(visT?.18:.35);
+ R=(88+u*34+agit*6)*(cuddle?1.05:1)*Math.max(.01,vis);rot+=dt*(.06+u*.08)*sp;
+ // where the body wants to be
+ if(homeT&&t>homeT){homeX=0;homeY=0;homeT=0;say('drifted home')}
+ let tbx=homeX,tby=homeY+Math.sin(t*.7)*4*sp,tgD=0;
+ if(drag){const dx=ptr.x-press.sx,dy=ptr.y-press.sy;tbx=Math.max(-wb+60,Math.min(wb-60,press.bx+dx*.6));tby=Math.max(-hb+60,Math.min(hb-60,press.by+dy*.6));
+  dentA=Math.atan2((ptr.y-by)/T.sq,ptr.x-bx);dentW=.5;tgD=Math.min(.55,Math.hypot(ptr.x-bx,ptr.y-by)/R*.35);agit=Math.max(agit,.25)}
+ else if(ptr.in&&ptr.mouse&&!press){const dx=ptr.x-bx,dy=ptr.y-by,d=Math.hypot(dx,dy)||1,k=Math.max(0,1-d/260);
+  const m=T.react==='shy'?-40:T.react==='curious'?28:T.react==='giggly'?-10:0;tbx+=dx/d*m*k;tby+=dy/d*m*k;if(T.react==='giggly')tby+=Math.sin(t*14)*8*agit;
+  dentA=Math.atan2(dy/T.sq,dx);dentW=.3;const kk=Math.max(0,1-Math.abs(d-R)/150);tgD=(T.react==='shy'?-.38:T.react==='curious'?.3:T.react==='prickly'?.22:-.18)*kk}
+ const bouncy=T.rel==='bouncy',K=drag?.2:bouncy?.05:.06,D=drag?.7:bouncy?.92:.86;
+ bvx=(bvx+(tbx-bx)*K)*D;bvy=(bvy+(tby-by)*K)*D;bx+=bvx;by+=bvy;
+ dv=(dv+(tgD-dent)*.12)*.8;dent+=dv;
+ // shape
+ const pk=T.react==='prickly'?1.5:.7,lobeRot=rot+T.ph+u*T.twist,sq=T.sq*squash;
+ const rf=th=>{let r=1;for(const[f,a,s,p] of T.harm)r+=a*Math.sin(f*th+s*t*sp+p);
+  r+=u*T.arm*Math.pow(Math.max(0,Math.cos(T.k*(th-lobeRot)*.5)**2),T.pw);
+  r+=agit*.22*pk*Math.pow(Math.max(0,Math.sin(11*th+t*18)),4);
+  let da=th-dentA;da=Math.atan2(Math.sin(da),Math.cos(da));r+=dent*Math.exp(-da*da/dentW);return R*r};
+ const pts=[];for(let i=0;i<60;i++){const th=i/60*Math.PI*2,r=rf(th);pts.push([bx+Math.cos(th)*r,by+Math.sin(th)*r*sq/(cuddle?.95:1)])}
+ const d=smooth(pts);$('blob').setAttribute('d',d);$('clipP').setAttribute('d',d);
+ furEls.forEach((e,i)=>{const th=i/60*Math.PI*2,r=rf(th),w=Math.sin(t*2*sp+i*1.3)*.15+agit*.4*Math.sin(t*20+i),l=(8+(i*7%5)+agit*10)*vis;
+  const x0=bx+Math.cos(th)*r*.92,y0=by+Math.sin(th)*r*.92*sq,a=th+w;e.setAttribute('d',`M${f1(x0)},${f1(y0)}q${f1(Math.cos(a)*l*.6)},${f1(Math.sin(a)*l*.6)} ${f1(Math.cos(a+.4)*l*1.1)},${f1(Math.sin(a+.4)*l*1.1)}`)});
+ const sx=bx-R*.38,sy=by-R*.42;set($('shine'),{cx:f1(sx),cy:f1(sy),rx:f1(R*.3),ry:f1(R*.17),transform:`rotate(-30 ${f1(sx)} ${f1(sy)})`});
+ $('tex').setAttribute('transform',`translate(${f1(bx)},${f1(by)}) rotate(${f1(rot*57.3)}) scale(${(R/100*(1+u*.25)).toFixed(3)})`);
+ const core=document.getElementById('core');if(core)core.setAttribute('opacity',(.3+.4*u+.2*Math.sin(t*2)).toFixed(2));
+ set($('haloC'),{r:f1(R*1.8+1),cx:f1(bx),cy:f1(by)});
+ set($('shadow'),{rx:f1(R*.75+1),cx:f1(bx),cy:f1(Math.min(hb-14,by+R*1.1+40)),opacity:(.07*vis).toFixed(3)});
+ // tendrils coil when ravelled, uncoil on the in-breath
+ const nT=tendEls.length;
+ tendEls.forEach((e,j)=>{const cil=T.extra==='cilia',a=cil?j/nT*Math.PI*2+rot:lobeRot+j/T.k*Math.PI*2;
+  const r0=rf(a)*.97;let x=bx+Math.cos(a)*r0,y=by+Math.sin(a)*r0*sq,ang=a;
+  const len=R*(cil?.1+.16*u:.12+.5*u)+agit*14*vis,curl=(1-u)*(cil?1.4:3.2)+.3;let dd=`M${f1(x)},${f1(y)}`;
+  for(let q=1;q<=6;q++){ang+=curl/6+Math.sin(t*1.6*sp+j+q*.8)*.12;x+=Math.cos(ang)*len/6;y+=Math.sin(ang)*len/6;dd+=`L${f1(x)},${f1(y)}`}
+  e.setAttribute('d',dd)});
+ // face
+ const s=R/100,fy=by-R*.02,ft=`translate(${f1(bx)},${f1(fy)}) scale(${s.toFixed(3)}, ${(s*squash).toFixed(3)})`;
+ $('feat').setAttribute('transform',ft);$('back').setAttribute('transform',ft+` translate(0,${f1(-u*12)})`);
+ if(t>blinkAt){blink=1;blinkAt=t+2.5+Math.random()*4}blink=Math.max(0,blink-dt*7);
+ let open=1-Math.min(1,blink*1.6);if(run)open*=.75+.25*u;if(cuddle)open=.1;if(agit>.5&&!cuddle)open=Math.min(1.15,open+agit*.2);
+ let lx=0,ly=0;if(ptr.in){const dx=ptr.x-bx,dy=ptr.y-fy,dd=Math.hypot(dx,dy)||1,k=Math.min(1,dd/120);lx=dx/dd*k;ly=dy/dd*k}
+ eyeEls.forEach(e=>{e.g.setAttribute('transform',`translate(${f1(e.x+lx*3)},${f1(e.y+ly*2.5)})`);
+  e.lid.setAttribute('transform',e.fixed?`scale(1,${cuddle?1.15:1})`:`scale(1,${Math.max(.1,open).toFixed(2)})`)});
+ if(mouth)set(mouth,{ry:f1(2+u*5+agit*3),rx:f1(5-u+agit*2)});
+ if(extraEls.ant)extraEls.ant.forEach(({g,p,k},i)=>{const sw=Math.sin(t*1.3+i)*8*sp+agit*g*18,top=-84*T.sq-u*18,ex=g*(26+u*18)+sw,ey=top-30-u*14;
+  p.setAttribute('d',`M${g*14},${top+8}Q${g*12+sw*.3},${top-16} ${f1(ex)},${f1(ey)}`);set(k,{cx:f1(ex),cy:f1(ey)})});
+ if(extraEls.tuft){const top=-86*T.sq-u*16,w=Math.sin(t*1.2)*5*sp+agit*10;extraEls.tuft.setAttribute('d',`M-6,${top+8}q${-4+w},-18 ${4+w},-22q6,-2 4,6M2,${top+8}q${2+w},-20 ${12+w},-18q5,2 1,7M10,${top+9}q${6+w},-10 ${14+w},-6`)}
+ if(extraEls.feet)extraEls.feet.forEach((e,i)=>e.setAttribute('cy',f1(90+u*10+Math.max(0,Math.sin(t*(run?1:3)+i*3.14))*(-4-agit*8))));
+ if(extraEls.tail){const w=Math.sin(t*1.8*sp)*10+agit*20;extraEls.tail.setAttribute('d',`M84,30q${22},${-6+w*.3} ${26},${-26+w*.5}q2,-14 -10,-14q-8,2 -4,10`)}
+ if(extraEls.bub)extraEls.bub.forEach((e,i)=>{const a=t*(.7+i*.15)*sp+i*2.1;set(e,{cx:f1(Math.cos(a)*(70+u*30)),cy:f1(-96-u*20+Math.sin(a)*12)})});
+ // hearts while cuddling
+ heartEls.forEach((h,i)=>{const o=hearts[i];if(!o){h.setAttribute('opacity',0);return}const e=t-o.t0;
+  set(h,{opacity:Math.max(0,.9-e*.6).toFixed(2),transform:`translate(${f1(o.x+Math.sin(e*3+i)*8)},${f1(o.y-e*45)}) scale(${(1+e*.3).toFixed(2)})`})});
+ // motes scatter when startled
+ motes.forEach((m,i)=>{const a=m.a+t*m.s*sp,r=m.r+u*30+agit*90;set(moteEls[i],{cx:f1(bx*.3+Math.cos(a)*r),cy:f1(by*.3+Math.sin(a)*r*.8),r:m.z})});
+ requestAnimationFrame(frame);
+}
+ui();
+let first;do first=1+Math.floor(Math.random()*50);while(first===st.last);
+load(first);requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>
