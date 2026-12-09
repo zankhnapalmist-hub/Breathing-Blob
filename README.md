@@ -4,7 +4,7 @@ A blob to always breathe with you.
 
 A tiny, calming breathing companion. Pick a breathing style, double-tap your blob, and breathe along as it unfurls and curls back up.
 
-**Try it:** https://yourname.github.io/breathing-blob
+**Try it:** https://zankhnapalmist-hub.github.io/Breathing-Blob/
 
 ## What it does
 - 5 simple breathing modes: Calm, Anger, Sleep, Sigh, Focus
